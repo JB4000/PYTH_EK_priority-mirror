@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environment
+.venv/
+
+# Ruff
+.ruff_cache/
+
+# Environment variables
+.env
+
+# Personal application data
+data/
