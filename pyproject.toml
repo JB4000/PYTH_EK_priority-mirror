@@ -5,7 +5,9 @@ description = "A personal reflection tool for comparing intended priorities with
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "pillow>=13.0.0",
     "streamlit>=1.68.0",
+    "streamlit-image-coordinates>=0.4.1",
 ]
 
 [dependency-groups]

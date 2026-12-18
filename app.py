@@ -1,10 +1,7 @@
 import streamlit as st
+from streamlit_image_coordinates import streamlit_image_coordinates
 
-
-def show_quadrant(title: str) -> None:
-    with st.container(border=True):
-        st.subheader(title)
-
+from matrix import create_matrix, draw_priority, pixels_to_scores
 
 st.set_page_config(
     page_title="Priority Mirror",
@@ -15,18 +12,18 @@ st.title("Priority Mirror")
 
 st.write("Reflect on the difference between your intended and lived priorities.")
 
-top_left, top_right = st.columns(2)
+image = create_matrix()
 
-with top_left:
-    show_quadrant("Important and urgent")
+coordinates = st.session_state.get("matrix")
 
-with top_right:
-    show_quadrant("Important and not urgent")
+if coordinates is not None:
+    urgency, importance = pixels_to_scores(
+        coordinates["x"],
+        coordinates["y"],
+        coordinates["width"],
+        coordinates["height"],
+    )
 
-bottom_left, bottom_right = st.columns(2)
+    draw_priority(image, "Music", urgency, importance)
 
-with bottom_left:
-    show_quadrant("Not important and urgent")
-
-with bottom_right:
-    show_quadrant("Not important and not urgent")
+streamlit_image_coordinates(image, key="matrix")
