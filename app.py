@@ -77,10 +77,57 @@ def reset_editor() -> None:
     st.session_state.priorities = []
     st.session_state.reference_priorities = []
     st.session_state.reference_snapshot_id = None
+    st.session_state.notes = ""
+    st.session_state.reference_notes = ""
+    st.session_state.editor_version += 1
     st.session_state.selected_priority = None
     st.session_state.pending_priority = None
     st.session_state.removal_target = None
     st.session_state.unsaved_changes = False
+
+
+def handle_notes_change(widget_key: str) -> None:
+    st.session_state.notes = st.session_state[widget_key]
+    st.session_state.unsaved_changes = True
+
+
+def show_notes() -> None:
+    widget_key = f"notes_{st.session_state.editor_version}"
+
+    if st.session_state.reference_snapshot_id is not None:
+        with st.expander("Notes and reflection"):
+            original_column, reflection_column = st.columns(2)
+
+            with original_column:
+                st.markdown("**Original notes**")
+
+                if st.session_state.reference_notes:
+                    st.text(st.session_state.reference_notes)
+                else:
+                    st.caption("No original notes were recorded.")
+
+            with reflection_column:
+                st.text_area(
+                    "Your reflection",
+                    value=st.session_state.notes,
+                    placeholder="What actually happened, and what influenced your priorities?",
+                    height=180,
+                    key=widget_key,
+                    on_change=handle_notes_change,
+                    args=(widget_key,),
+                )
+
+    else:
+        with st.expander("Notes"):
+            st.text_area(
+                "Your notes",
+                value=st.session_state.notes,
+                placeholder="Why have you arranged your priorities this way?",
+                height=180,
+                key=widget_key,
+                on_change=handle_notes_change,
+                args=(widget_key,),
+            )
 
 
 def format_snapshot(snapshot: dict) -> str:
@@ -131,7 +178,7 @@ def show_save_dialog() -> None:
             save_snapshot(
                 title,
                 snapshot_type.lower(),
-                "",
+                st.session_state.notes,
                 st.session_state.priorities,
                 reference_snapshot_id=reference_id,
             )
@@ -142,6 +189,7 @@ def show_save_dialog() -> None:
         if snapshot_type == "Intention":
             st.session_state.reference_priorities = []
             st.session_state.reference_snapshot_id = None
+            st.session_state.reference_notes = ""
 
         st.session_state.unsaved_changes = False
         st.session_state.save_message = f"Map saved: {title}"
@@ -246,8 +294,12 @@ def show_open_dialog() -> None:
         reset_editor()
         st.session_state.priorities = snapshot["priorities"]
 
+        if opening_mode == "Open map":
+            st.session_state.notes = snapshot["notes"]
+
         if reference is not None:
             st.session_state.reference_snapshot_id = reference["id"]
+            st.session_state.reference_notes = reference["notes"]
 
             for priority in reference["priorities"]:
                 st.session_state.reference_priorities.append(priority.copy())
@@ -281,6 +333,15 @@ if "reference_priorities" not in st.session_state:
 
 if "reference_snapshot_id" not in st.session_state:
     st.session_state.reference_snapshot_id = None
+
+if "notes" not in st.session_state:
+    st.session_state.notes = ""
+
+if "reference_notes" not in st.session_state:
+    st.session_state.reference_notes = ""
+
+if "editor_version" not in st.session_state:
+    st.session_state.editor_version = 0
 
 if "selected_priority" not in st.session_state:
     st.session_state.selected_priority = None
@@ -467,3 +528,5 @@ with open_column:
 with save_column:
     if st.button("Save as new map", disabled=save_disabled):
         show_save_dialog()
+
+show_notes()
