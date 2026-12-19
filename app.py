@@ -6,6 +6,8 @@ from streamlit_image_coordinates import streamlit_image_coordinates
 from database import get_snapshot, get_snapshots, initialize_database, save_snapshot
 from matrix import HEIGHT, WIDTH, create_matrix, draw_priority, pixels_to_scores
 
+DISPLAY_WIDTH = 750
+
 
 def priority_exists(name: str, exclude_name: str | None = None) -> bool:
     for priority in st.session_state.priorities:
@@ -74,6 +76,7 @@ def handle_matrix_click() -> None:
 def reset_editor() -> None:
     st.session_state.priorities = []
     st.session_state.reference_priorities = []
+    st.session_state.reference_snapshot_id = None
     st.session_state.selected_priority = None
     st.session_state.pending_priority = None
     st.session_state.removal_target = None
@@ -92,7 +95,7 @@ def format_snapshot(snapshot: dict) -> str:
 def show_save_dialog() -> None:
     title = st.text_input("Map title", max_chars=100)
 
-    default_type = 1 if st.session_state.reference_priorities else 0
+    default_type = 1 if st.session_state.reference_snapshot_id is not None else 0
 
     snapshot_type = st.radio(
         "Map type",
@@ -119,16 +122,26 @@ def show_save_dialog() -> None:
             st.error("Please enter a map title.")
             return
 
+        reference_id = None
+
+        if snapshot_type == "Reflection":
+            reference_id = st.session_state.reference_snapshot_id
+
         try:
             save_snapshot(
                 title,
                 snapshot_type.lower(),
                 "",
                 st.session_state.priorities,
+                reference_snapshot_id=reference_id,
             )
-        except sqlite3.Error:
+        except (sqlite3.Error, OSError):
             st.error("Could not save the map. Please try again.")
             return
+
+        if snapshot_type == "Intention":
+            st.session_state.reference_priorities = []
+            st.session_state.reference_snapshot_id = None
 
         st.session_state.unsaved_changes = False
         st.session_state.save_message = f"Map saved: {title}"
@@ -181,14 +194,14 @@ def show_open_dialog() -> None:
 
     opening_mode = st.radio(
         "Opening mode",
-        ["Edit a copy", "Reflect on this map"],
+        ["Open map", "Reflect on this map"],
         horizontal=True,
     )
 
     if opening_mode == "Reflect on this map":
-        st.caption("Compare your changes with the original priorities shown in grey.")
+        st.caption("Start a new reflection using this map as your reference.")
     else:
-        st.caption("Opening a map creates an editable copy. The saved original is preserved.")
+        st.caption("Open an editable copy with its original reference, if available.")
 
     if st.session_state.unsaved_changes:
         st.warning("Opening another map will discard your current unsaved changes.")
@@ -210,19 +223,33 @@ def show_open_dialog() -> None:
     if open_map:
         try:
             snapshot = get_snapshot(selected_snapshot["id"])
+
+            if snapshot is None:
+                st.error("The selected map no longer exists.")
+                return
+
+            reference = None
+
+            if opening_mode == "Reflect on this map":
+                reference = snapshot
+            elif snapshot["reference_snapshot_id"] is not None:
+                reference = get_snapshot(snapshot["reference_snapshot_id"])
+
+                if reference is None:
+                    st.error("The original reference map could not be found.")
+                    return
+
         except (sqlite3.Error, OSError):
             st.error("Could not open the selected map.")
-            return
-
-        if snapshot is None:
-            st.error("The selected map no longer exists.")
             return
 
         reset_editor()
         st.session_state.priorities = snapshot["priorities"]
 
-        if opening_mode == "Reflect on this map":
-            for priority in snapshot["priorities"]:
+        if reference is not None:
+            st.session_state.reference_snapshot_id = reference["id"]
+
+            for priority in reference["priorities"]:
                 st.session_state.reference_priorities.append(priority.copy())
 
         st.rerun()
@@ -251,6 +278,9 @@ if "priorities" not in st.session_state:
 
 if "reference_priorities" not in st.session_state:
     st.session_state.reference_priorities = []
+
+if "reference_snapshot_id" not in st.session_state:
+    st.session_state.reference_snapshot_id = None
 
 if "selected_priority" not in st.session_state:
     st.session_state.selected_priority = None
@@ -407,7 +437,7 @@ for priority in st.session_state.priorities:
 
 streamlit_image_coordinates(
     image,
-    width="stretch",
+    width=DISPLAY_WIDTH,
     key="matrix",
     on_click=handle_matrix_click,
 )
