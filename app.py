@@ -42,6 +42,7 @@ def handle_matrix_click() -> None:
 
         st.session_state.priorities.append(priority)
         st.session_state.pending_priority = None
+        st.session_state.unsaved_changes = True
         return
 
     for name, boundary in st.session_state.boundaries.items():
@@ -60,11 +61,23 @@ def handle_matrix_click() -> None:
 
     for priority in st.session_state.priorities:
         if priority["name"] == st.session_state.selected_priority:
-            priority["urgency"] = urgency
-            priority["importance"] = importance
+            if priority["urgency"] != urgency or priority["importance"] != importance:
+                priority["urgency"] = urgency
+                priority["importance"] = importance
+                st.session_state.unsaved_changes = True
+
             break
 
     st.session_state.selected_priority = None
+
+
+def reset_editor() -> None:
+    st.session_state.priorities = []
+    st.session_state.reference_priorities = []
+    st.session_state.selected_priority = None
+    st.session_state.pending_priority = None
+    st.session_state.removal_target = None
+    st.session_state.unsaved_changes = False
 
 
 @st.dialog("Save as new map", dismissible=False)
@@ -106,8 +119,27 @@ def show_save_dialog() -> None:
             st.error("Could not save the map. Please try again.")
             return
 
+        st.session_state.unsaved_changes = False
         st.session_state.save_message = f"Map saved: {title}"
         st.rerun()
+
+
+@st.dialog("Start a new map?", dismissible=False)
+def show_new_map_dialog() -> None:
+    st.warning("Your current map contains unsaved changes.")
+
+    st.write("Starting a new map will discard these changes.")
+
+    discard_column, cancel_column = st.columns(2)
+
+    with discard_column:
+        if st.button("Discard and continue"):
+            reset_editor()
+            st.rerun()
+
+    with cancel_column:
+        if st.button("Cancel", type="primary"):
+            st.rerun()
 
 
 st.set_page_config(
@@ -143,6 +175,9 @@ if "pending_priority" not in st.session_state:
 if "removal_target" not in st.session_state:
     st.session_state.removal_target = None
 
+if "unsaved_changes" not in st.session_state:
+    st.session_state.unsaved_changes = False
+
 with st.sidebar:
     st.header("Priorities")
 
@@ -167,6 +202,7 @@ with st.sidebar:
                 for priority in st.session_state.priorities:
                     if priority["name"] == selected_name:
                         st.session_state.priorities.remove(priority)
+                        st.session_state.unsaved_changes = True
                         break
 
                 st.session_state.selected_priority = None
@@ -199,7 +235,10 @@ with st.sidebar:
                 else:
                     for priority in st.session_state.priorities:
                         if priority["name"] == selected_name:
-                            priority["name"] = new_name
+                            if new_name != selected_name:
+                                priority["name"] = new_name
+                                st.session_state.unsaved_changes = True
+
                             break
 
                     st.session_state.selected_priority = None
@@ -287,12 +326,22 @@ streamlit_image_coordinates(
     on_click=handle_matrix_click,
 )
 
-save_disabled = (
-    not database_available
-    or not st.session_state.priorities
-    or st.session_state.pending_priority is not None
-    or st.session_state.removal_target is not None
+editing_in_progress = (
+    st.session_state.pending_priority is not None or st.session_state.removal_target is not None
 )
 
-if st.button("Save as new map", disabled=save_disabled):
-    show_save_dialog()
+save_disabled = not database_available or not st.session_state.priorities or editing_in_progress
+
+new_column, save_column = st.columns(2)
+
+with new_column:
+    if st.button("New map", disabled=editing_in_progress):
+        if st.session_state.unsaved_changes:
+            show_new_map_dialog()
+        else:
+            reset_editor()
+            st.rerun()
+
+with save_column:
+    if st.button("Save as new map", disabled=save_disabled):
+        show_save_dialog()
