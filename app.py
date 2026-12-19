@@ -3,7 +3,7 @@ import sqlite3
 import streamlit as st
 from streamlit_image_coordinates import streamlit_image_coordinates
 
-from database import initialize_database, save_snapshot
+from database import get_snapshot, get_snapshots, initialize_database, save_snapshot
 from matrix import HEIGHT, WIDTH, create_matrix, draw_priority, pixels_to_scores
 
 
@@ -80,6 +80,14 @@ def reset_editor() -> None:
     st.session_state.unsaved_changes = False
 
 
+def format_snapshot(snapshot: dict) -> str:
+    title = snapshot["title"]
+    snapshot_type = snapshot["snapshot_type"].capitalize()
+    created_at = snapshot["created_at"]
+
+    return f"{title} — {snapshot_type} — {created_at} UTC — #{snapshot['id']}"
+
+
 @st.dialog("Save as new map", dismissible=False)
 def show_save_dialog() -> None:
     title = st.text_input("Map title", max_chars=100)
@@ -142,6 +150,68 @@ def show_new_map_dialog() -> None:
             st.rerun()
 
 
+@st.dialog("Open map", dismissible=False)
+def show_open_dialog() -> None:
+    try:
+        snapshots = get_snapshots()
+    except (sqlite3.Error, OSError):
+        st.error("Could not retrieve saved maps.")
+
+        if st.button("Close"):
+            st.rerun()
+
+        return
+
+    if not snapshots:
+        st.info("You have no saved maps yet.")
+
+        if st.button("Close"):
+            st.rerun()
+
+        return
+
+    selected_snapshot = st.selectbox(
+        "Select a saved map",
+        snapshots,
+        format_func=format_snapshot,
+    )
+
+    st.caption("Opening a map creates an editable copy. The saved original is preserved.")
+
+    if st.session_state.unsaved_changes:
+        st.warning("Opening another map will discard your current unsaved changes.")
+        open_label = "Discard changes and open"
+    else:
+        open_label = "Open"
+
+    open_column, cancel_column = st.columns(2)
+
+    with open_column:
+        open_map = st.button(open_label)
+
+    with cancel_column:
+        cancel = st.button("Cancel")
+
+    if cancel:
+        st.rerun()
+
+    if open_map:
+        try:
+            snapshot = get_snapshot(selected_snapshot["id"])
+        except (sqlite3.Error, OSError):
+            st.error("Could not open the selected map.")
+            return
+
+        if snapshot is None:
+            st.error("The selected map no longer exists.")
+            return
+
+        reset_editor()
+        st.session_state.priorities = snapshot["priorities"]
+
+        st.rerun()
+
+
 st.set_page_config(
     page_title="Priority Mirror",
     layout="wide",
@@ -154,7 +224,7 @@ try:
     database_available = True
 except (sqlite3.Error, OSError):
     database_available = False
-    st.error("The database is unavailable. Saving maps is currently disabled.")
+    st.error("The database is unavailable. Saving and opening maps are disabled.")
 
 if "save_message" in st.session_state:
     st.toast(st.session_state.save_message)
@@ -332,7 +402,9 @@ editing_in_progress = (
 
 save_disabled = not database_available or not st.session_state.priorities or editing_in_progress
 
-new_column, save_column = st.columns(2)
+open_disabled = not database_available or editing_in_progress
+
+new_column, open_column, save_column = st.columns(3)
 
 with new_column:
     if st.button("New map", disabled=editing_in_progress):
@@ -341,6 +413,10 @@ with new_column:
         else:
             reset_editor()
             st.rerun()
+
+with open_column:
+    if st.button("Open map", disabled=open_disabled):
+        show_open_dialog()
 
 with save_column:
     if st.button("Save as new map", disabled=save_disabled):
