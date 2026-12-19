@@ -92,9 +92,12 @@ def format_snapshot(snapshot: dict) -> str:
 def show_save_dialog() -> None:
     title = st.text_input("Map title", max_chars=100)
 
+    default_type = 1 if st.session_state.reference_priorities else 0
+
     snapshot_type = st.radio(
         "Map type",
         ["Intention", "Reflection"],
+        index=default_type,
         horizontal=True,
     )
 
@@ -176,7 +179,16 @@ def show_open_dialog() -> None:
         format_func=format_snapshot,
     )
 
-    st.caption("Opening a map creates an editable copy. The saved original is preserved.")
+    opening_mode = st.radio(
+        "Opening mode",
+        ["Edit a copy", "Reflect on this map"],
+        horizontal=True,
+    )
+
+    if opening_mode == "Reflect on this map":
+        st.caption("Compare your changes with the original priorities shown in grey.")
+    else:
+        st.caption("Opening a map creates an editable copy. The saved original is preserved.")
 
     if st.session_state.unsaved_changes:
         st.warning("Opening another map will discard your current unsaved changes.")
@@ -208,6 +220,10 @@ def show_open_dialog() -> None:
 
         reset_editor()
         st.session_state.priorities = snapshot["priorities"]
+
+        if opening_mode == "Reflect on this map":
+            for priority in snapshot["priorities"]:
+                st.session_state.reference_priorities.append(priority.copy())
 
         st.rerun()
 
@@ -342,7 +358,7 @@ with st.sidebar:
 show_reference = False
 
 if st.session_state.reference_priorities:
-    show_reference = st.checkbox("Show original intentions", value=True)
+    show_reference = st.checkbox("Show original priorities in grey", value=True)
 
 image = create_matrix()
 
