@@ -1,6 +1,9 @@
+import sqlite3
+
 import streamlit as st
 from streamlit_image_coordinates import streamlit_image_coordinates
 
+from database import initialize_database, save_snapshot
 from matrix import HEIGHT, WIDTH, create_matrix, draw_priority, pixels_to_scores
 
 
@@ -64,12 +67,66 @@ def handle_matrix_click() -> None:
     st.session_state.selected_priority = None
 
 
+@st.dialog("Save as new map", dismissible=False)
+def show_save_dialog() -> None:
+    title = st.text_input("Map title", max_chars=100)
+
+    snapshot_type = st.radio(
+        "Map type",
+        ["Intention", "Reflection"],
+        horizontal=True,
+    )
+
+    save_column, cancel_column = st.columns(2)
+
+    with save_column:
+        save = st.button("Save", type="primary")
+
+    with cancel_column:
+        cancel = st.button("Cancel")
+
+    if cancel:
+        st.rerun()
+
+    if save:
+        title = title.strip()
+
+        if not title:
+            st.error("Please enter a map title.")
+            return
+
+        try:
+            save_snapshot(
+                title,
+                snapshot_type.lower(),
+                "",
+                st.session_state.priorities,
+            )
+        except sqlite3.Error:
+            st.error("Could not save the map. Please try again.")
+            return
+
+        st.session_state.save_message = f"Map saved: {title}"
+        st.rerun()
+
+
 st.set_page_config(
     page_title="Priority Mirror",
     layout="wide",
 )
 
 st.subheader("Priority Mirror")
+
+try:
+    initialize_database()
+    database_available = True
+except (sqlite3.Error, OSError):
+    database_available = False
+    st.error("The database is unavailable. Saving maps is currently disabled.")
+
+if "save_message" in st.session_state:
+    st.toast(st.session_state.save_message)
+    del st.session_state.save_message
 
 if "priorities" not in st.session_state:
     st.session_state.priorities = []
@@ -229,3 +286,13 @@ streamlit_image_coordinates(
     key="matrix",
     on_click=handle_matrix_click,
 )
+
+save_disabled = (
+    not database_available
+    or not st.session_state.priorities
+    or st.session_state.pending_priority is not None
+    or st.session_state.removal_target is not None
+)
+
+if st.button("Save as new map", disabled=save_disabled):
+    show_save_dialog()
