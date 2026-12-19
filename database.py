@@ -25,7 +25,9 @@ def initialize_database() -> None:
                 snapshot_type TEXT NOT NULL
                     CHECK (snapshot_type IN ('intention', 'reflection')),
                 notes TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                reference_snapshot_id INTEGER,
+                FOREIGN KEY (reference_snapshot_id) REFERENCES snapshots (id)
             )
         """)
 
@@ -50,16 +52,17 @@ def save_snapshot(
     snapshot_type: str,
     notes: str,
     priorities: list[dict],
+    reference_snapshot_id: int | None = None,
 ) -> int:
     connection = get_connection()
 
     try:
         cursor = connection.execute(
             """
-            INSERT INTO snapshots (title, snapshot_type, notes)
-            VALUES (?, ?, ?)
+            INSERT INTO snapshots (title, snapshot_type, notes, reference_snapshot_id)
+            VALUES (?, ?, ?, ?)
             """,
-            (title, snapshot_type, notes),
+            (title, snapshot_type, notes, reference_snapshot_id),
         )
 
         snapshot_id = cursor.lastrowid
@@ -114,7 +117,7 @@ def get_snapshot(snapshot_id: int) -> dict | None:
     try:
         cursor = connection.execute(
             """
-            SELECT id, title, snapshot_type, notes, created_at
+            SELECT id, title, snapshot_type, notes, created_at, reference_snapshot_id
             FROM snapshots
             WHERE id = ?
             """,

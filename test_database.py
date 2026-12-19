@@ -32,6 +32,7 @@ def test_database() -> None:
 
         assert intention is not None
         assert intention["priorities"] == priorities
+        assert intention["reference_snapshot_id"] is None
 
         print("Saving and retrieving an intention passed.")
 
@@ -43,6 +44,7 @@ def test_database() -> None:
             "reflection",
             "My priorities changed during December.",
             intention["priorities"],
+            reference_snapshot_id=intention_id,
         )
 
         original = database.get_snapshot(intention_id)
@@ -56,6 +58,16 @@ def test_database() -> None:
         assert reflection["priorities"][1]["importance"] == 70
 
         print("Historical preservation test passed.")
+
+        assert reflection["reference_snapshot_id"] == intention_id
+
+        reference = database.get_snapshot(reflection["reference_snapshot_id"])
+
+        assert reference is not None
+        assert reference["priorities"] == priorities
+        assert reference["notes"] == "I want to balance study and exercise."
+
+        print("Reference snapshot retrieval test passed.")
 
         snapshots = database.get_snapshots()
 
@@ -71,6 +83,19 @@ def test_database() -> None:
             print("Invalid snapshot type test passed.")
         else:
             raise AssertionError("Invalid snapshot type was accepted.")
+
+        try:
+            database.save_snapshot(
+                "Invalid reflection",
+                "reflection",
+                "",
+                priorities,
+                reference_snapshot_id=9999,
+            )
+        except sqlite3.IntegrityError:
+            print("Invalid reference snapshot test passed.")
+        else:
+            raise AssertionError("Invalid reference snapshot was accepted.")
 
         connection = database.get_connection()
 
