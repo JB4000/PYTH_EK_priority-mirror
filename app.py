@@ -74,6 +74,9 @@ st.subheader("Priority Mirror")
 if "priorities" not in st.session_state:
     st.session_state.priorities = []
 
+if "reference_priorities" not in st.session_state:
+    st.session_state.reference_priorities = []
+
 if "selected_priority" not in st.session_state:
     st.session_state.selected_priority = None
 
@@ -170,14 +173,49 @@ with st.sidebar:
                 st.rerun()
 
 
+show_reference = False
+
+if st.session_state.reference_priorities:
+    show_reference = st.checkbox("Show original intentions", value=True)
+
 image = create_matrix()
 
 st.session_state.boundaries = {}
 
+# Calculate editable label boundaries before drawing the reference layer.
 for priority in st.session_state.priorities:
     name = priority["name"]
 
     st.session_state.boundaries[name] = draw_priority(
+        image,
+        name,
+        priority["urgency"],
+        priority["importance"],
+        measure_only=True,
+    )
+
+# Draw original priorities behind the editable priorities.
+if show_reference:
+    editable_boundaries = list(st.session_state.boundaries.values())
+
+    for reference in st.session_state.reference_priorities:
+        if reference in st.session_state.priorities:
+            continue
+
+        draw_priority(
+            image,
+            reference["name"],
+            reference["urgency"],
+            reference["importance"],
+            reference=True,
+            editable_boundaries=editable_boundaries,
+        )
+
+# Draw editable priorities at their original positions.
+for priority in st.session_state.priorities:
+    name = priority["name"]
+
+    draw_priority(
         image,
         name,
         priority["urgency"],

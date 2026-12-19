@@ -3,6 +3,7 @@ from PIL import Image, ImageDraw
 WIDTH = 1000
 HEIGHT = 330
 FONT_SIZE = 18
+LABEL_GAP = 5
 
 
 def create_matrix() -> Image.Image:
@@ -29,12 +30,59 @@ def scores_to_pixels(urgency: int, importance: int) -> tuple[int, int]:
     return x, y
 
 
+def labels_overlap(
+    first: tuple[int, int, int, int],
+    second: tuple[int, int, int, int],
+) -> bool:
+    left_a, top_a, right_a, bottom_a = first
+    left_b, top_b, right_b, bottom_b = second
+
+    return left_a < right_b and right_a > left_b and top_a < bottom_b and bottom_a > top_b
+
+
+def reference_offset(
+    boundary: tuple[int, int, int, int],
+    editable_boundaries: list[tuple[int, int, int, int]],
+) -> int:
+    left, top, right, bottom = boundary
+
+    for editable in editable_boundaries:
+        if not labels_overlap(boundary, editable):
+            continue
+
+        _, editable_top, _, editable_bottom = editable
+
+        offset_above = editable_top - bottom - LABEL_GAP
+        offset_below = editable_bottom - top + LABEL_GAP
+
+        for offset in (offset_above, offset_below):
+            new_boundary = (
+                left,
+                top + offset,
+                right,
+                bottom + offset,
+            )
+
+            if new_boundary[1] < 5 or new_boundary[3] > HEIGHT - 5:
+                continue
+
+            if not any(labels_overlap(new_boundary, other) for other in editable_boundaries):
+                return offset
+
+        return 0
+
+    return 0
+
+
 def draw_priority(
     image: Image.Image,
     name: str,
     urgency: int,
     importance: int,
     selected: bool = False,
+    reference: bool = False,
+    editable_boundaries: list[tuple[int, int, int, int]] | None = None,
+    measure_only: bool = False,
 ) -> tuple[int, int, int, int]:
     draw = ImageDraw.Draw(image)
 
@@ -47,6 +95,14 @@ def draw_priority(
     x = max(padding - left, min(x, WIDTH - right - padding))
     y = max(padding - top, min(y, HEIGHT - bottom - padding))
 
+    boundary = (x + left, y + top, x + right, y + bottom)
+
+    if measure_only:
+        return boundary
+
+    if reference and editable_boundaries is not None:
+        y += reference_offset(boundary, editable_boundaries)
+
     if selected:
         draw.rounded_rectangle(
             (x + left - 4, y + top - 4, x + right + 4, y + bottom + 4),
@@ -54,7 +110,12 @@ def draw_priority(
             fill="black",
         )
 
-    color = "white" if selected else "black"
+    if selected:
+        color = "white"
+    elif reference:
+        color = "#888888"
+    else:
+        color = "black"
 
     draw.text(
         (x, y),
