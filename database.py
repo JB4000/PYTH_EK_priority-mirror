@@ -44,6 +44,49 @@ def initialize_database() -> None:
         connection.close()
 
 
+def save_snapshot(
+    title: str,
+    snapshot_type: str,
+    notes: str,
+    priorities: list[dict],
+) -> int:
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """
+            INSERT INTO snapshots (title, snapshot_type, notes)
+            VALUES (?, ?, ?)
+            """,
+            (title, snapshot_type, notes),
+        )
+
+        snapshot_id = cursor.lastrowid
+
+        for priority in priorities:
+            connection.execute(
+                """
+                INSERT INTO priorities (snapshot_id, name, urgency, importance)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    snapshot_id,
+                    priority["name"],
+                    priority["urgency"],
+                    priority["importance"],
+                ),
+            )
+
+        connection.commit()
+
+        return snapshot_id
+    except sqlite3.Error:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
 if __name__ == "__main__":
     initialize_database()
     print("Database initialized.")
