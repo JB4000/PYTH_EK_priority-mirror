@@ -1,7 +1,8 @@
 from PIL import Image, ImageDraw
 
-WIDTH = 900
-HEIGHT = 350
+WIDTH = 1000
+HEIGHT = 330
+FONT_SIZE = 18
 
 
 def create_matrix() -> Image.Image:
@@ -28,24 +29,41 @@ def scores_to_pixels(urgency: int, importance: int) -> tuple[int, int]:
     return x, y
 
 
-def draw_priority(image: Image.Image, name: str, urgency: int, importance: int) -> None:
+def draw_priority(
+    image: Image.Image,
+    name: str,
+    urgency: int,
+    importance: int,
+    selected: bool = False,
+) -> tuple[int, int, int, int]:
     draw = ImageDraw.Draw(image)
 
     x, y = scores_to_pixels(urgency, importance)
 
-    left, top, right, bottom = draw.textbbox((0, 0), name, font_size=22, anchor="mm")
+    left, top, right, bottom = draw.textbbox((0, 0), name, font_size=FONT_SIZE, anchor="mm")
 
     padding = 5
 
     x = max(padding - left, min(x, WIDTH - right - padding))
     y = max(padding - top, min(y, HEIGHT - bottom - padding))
 
+    if selected:
+        draw.rounded_rectangle(
+            (x + left - 4, y + top - 4, x + right + 4, y + bottom + 4),
+            radius=4,
+            fill="black",
+        )
+
+    color = "white" if selected else "black"
+
     draw.text(
         (x, y),
         name,
-        fill="black",
-        font_size=22,
+        fill=color,
+        font_size=FONT_SIZE,
         anchor="mm",
-        stroke_width=2,
+        stroke_width=0 if selected else 2,
         stroke_fill="white",
     )
+
+    return x + left, y + top, x + right, y + bottom
